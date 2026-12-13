@@ -1,15 +1,268 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="he" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>App</title>
-  <style>
-    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
-    iframe { border: none; width: 100%; height: 100%; display: block; }
-  </style>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@400;700&display=swap">
+<style>
+  /* One narrow column, like a paper form: lookup, then the letter, then the signature box. */
+  :root {
+    --bg: #f3f4f1; --paper: #ffffff; --ink: #1f2a2e; --muted: #5d6a6e; --line: #d5dad6;
+    --accent: #1d5c63; --accent-ink: #ffffff; --ok: #2e7d4f; --warn: #a15c07;
+    --ui: "Assistant", "Arial Hebrew", Arial, sans-serif;
+    --doc: "Frank Ruhl Libre", "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151b1d; --paper: #1e2629; --ink: #e6ebe9; --muted: #a0acaf; --line: #34413f;
+      --accent: #5fb3ba; --accent-ink: #0d1f21; --ok: #6cc890; --warn: #e3a54a; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 var(--ui); }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; display: grid; gap: 20px; }
+  header h1 { font: 700 1.6rem/1.2 var(--ui); margin: 0 0 4px; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 14px; }
+  label { font-weight: 600; }
+  input[type=text] { font: 600 1.3rem var(--ui); letter-spacing: .08em; padding: 12px 14px; border: 2px solid var(--line);
+    border-radius: 8px; width: 100%; background: var(--paper); color: var(--ink); direction: ltr; text-align: center; }
+  input[type=text]:focus, button:focus-visible, input[type=checkbox]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button { font: 700 1.1rem var(--ui); padding: 12px 20px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink); }
+  button.quiet { background: transparent; color: var(--accent); border: 1px solid var(--line); font-weight: 600; font-size: 1rem; padding: 8px 14px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .msg { padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line); }
+  .msg.warn { border-color: var(--warn); color: var(--warn); }
+  .msg.ok { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+  h2 { font: 700 1.15rem var(--ui); margin: 0; }
+  .tbl { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .85rem; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+  .pill { display: inline-block; font-size: .85rem; font-weight: 700; padding: 1px 10px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+  .pill.ok { color: var(--ok); } .pill.wait { color: var(--muted); }
+  .letter { font: 1.05rem/1.75 var(--doc); max-height: 55vh; overflow-y: auto; padding-left: 8px; }
+  .letter p { margin: 0 0 .7em; text-align: justify; }
+  .letter .title { text-align: center; font-weight: 700; font-size: 1.25rem; }
+  .letter .closing { text-align: center; font-weight: 700; }
+  .letter .bold { font-weight: 700; }
+  .letter .rep, .letter .item { margin-right: 1.5em; }
+  .agree { display: flex; gap: 10px; align-items: flex-start; }
+  .agree input { width: 22px; height: 22px; margin-top: 3px; flex: none; }
+  .pad-wrap { position: relative; }
+  canvas { width: 100%; height: 200px; border: 2px dashed var(--line); border-radius: 8px; background: #fff; touch-action: none; display: block; }
+  .pad-hint { position: absolute; inset: 0; display: grid; place-items: center; color: #8a9396; pointer-events: none; font-size: 1rem; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .small { font-size: .9rem; color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) { .card { animation: in .2s ease-out; } @keyframes in { from { opacity: .4; } } }
+  .signer { border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 10px; }
+  .signer h3 { margin: 0; font: 700 1.05rem var(--ui); }
+  .signed-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+</style>
 </head>
 <body>
-  <iframe src="https://script.google.com/macros/s/AKfycbyScxoPesAd1Bndn0c1NCiJFbyzI2HP2Q-nhdmGZU9o6lwCGBWFP2IXZuBG-XzB91w/exec" allow="geolocation; microphone; camera"></iframe>
+<main>
+  <header>
+    <h1>כתב הסמכה מעודכן — חתימה</h1>
+    <p>מתחם השימור פרוג · פרישמן · דב הוז · מאפו, תל אביב</p>
+  </header>
+
+  <form class="card" id="lookup">
+    <label for="idInput">מספר תעודת זהות של אחד מבעלי הדירה</label>
+    <input type="text" id="idInput" inputmode="numeric" autocomplete="off" placeholder="000000000" required>
+    <button type="submit" id="findBtn">הצגת המסמך</button>
+    <div id="lookupMsg" class="msg warn" hidden></div>
+    <div id="choose" hidden style="display:grid;gap:8px"><p style="margin:0">תעודת הזהות הזו מופיעה ביותר ממסמך אחד. באיזה מסמך מדובר?</p></div>
+    <p class="small">המספר משמש רק כדי למצוא את המסמך. במסמך מופיעות כל הדירות הרשומות על שמכם.</p>
+  </form>
+
+  <section id="doc" hidden>
+    <div class="card">
+      <h2>הדירות במסמך</h2>
+      <div class="tbl"><table><thead><tr><th>כתובת</th><th>גוש / חלקה / תת-חלקה</th><th>קומה</th></tr></thead><tbody id="props"></tbody></table></div>
+      <p class="small">פרט שגוי? אל תחתמו, ופנו לנציגות כדי שנתקן.</p>
+    </div>
+
+    <div class="card">
+      <h2>נוסח כתב ההסמכה</h2>
+      <div class="letter" id="letter" tabindex="0"></div>
+    </div>
+
+    <div class="card" id="signCard">
+      <h2>חתימות הבעלים</h2>
+      <p class="small" id="signHint">כל אחד מהבעלים ממלא תעודת זהות וחותם בשורה שלו. אפשר לחתום יחד על אותו מכשיר, או בנפרד מאוחר יותר.</p>
+      <div id="signers" style="display:grid;gap:12px"></div>
+      <button type="button" id="signBtn" disabled>שליחת החתימות</button>
+      <div id="signMsg" class="msg warn" hidden></div>
+      <div id="doneMsg" class="msg ok" hidden></div>
+      <button type="button" id="pdfBtn" class="quiet" hidden>הורדת המסמך החתום (PDF)</button>
+      <div id="pdfMsg" class="msg warn" hidden></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let lookupId = '', letterKey = '', blocks = [];
+
+  function show(el, text) { el.textContent = text; el.hidden = !text; }
+  function td(text) { const c = document.createElement('td'); c.textContent = text; return c; }
+  function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+
+  $('lookup').addEventListener('submit', e => {
+    e.preventDefault();
+    const id = $('idInput').value.trim();
+    if (id) find(id, '');
+  });
+
+  function find(id, key) {
+    $('findBtn').disabled = true; show($('lookupMsg'), ''); $('choose').hidden = true;
+    google.script.run
+      .withSuccessHandler(res => { $('findBtn').disabled = false; onLookup(id, res); })
+      .withFailureHandler(() => { $('findBtn').disabled = false; show($('lookupMsg'), 'משהו השתבש. נסו שוב בעוד רגע.'); })
+      .lookup(id, key);
+  }
+
+  function onLookup(id, res) {
+    if (res.status === 'not_found') {
+      $('doc').hidden = true;
+      return show($('lookupMsg'), 'לא מצאנו מסמך עם מספר הזהות הזה. בדקו את המספר (9 ספרות, כולל ספרת ביקורת). אם הוא נכון, פנו לנציגות.');
+    }
+    if (res.status === 'hold') {
+      $('doc').hidden = true;
+      return show($('lookupMsg'), 'המסמך שלכם עדיין בהכנה. הנציגות תעדכן אתכם כשאפשר יהיה לחתום.');
+    }
+    if (res.status === 'choose') {
+      $('doc').hidden = true;
+      const box = $('choose');
+      box.querySelectorAll('button').forEach(b => b.remove());
+      res.options.forEach(o => {
+        const b = el('button', { type: 'button', className: 'quiet', textContent: o.label });
+        b.addEventListener('click', () => find(id, o.key));
+        box.append(b);
+      });
+      box.hidden = false;
+      return;
+    }
+    lookupId = id; letterKey = res.key;
+    $('doc').hidden = false;
+    render(res);
+    show($('doneMsg'), '');
+    $('doc').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function render(res) {
+    const props = $('props'); props.replaceChildren();
+    res.props.forEach(p => props.append(el('tr', {}, td(p.addr), td(p.ref), td(p.floor))));
+    const letter = $('letter'); letter.replaceChildren();
+    res.text.forEach(p => letter.append(el('p', { className: p.k, textContent: p.t })));
+
+    const signers = $('signers'); signers.replaceChildren();
+    blocks = [];
+    res.owners.forEach((o, i) => {
+      if (o.signedAt) {
+        signers.append(el('div', { className: 'signed-row' }, el('strong', { textContent: o.name }),
+          el('span', { className: 'pill ok', textContent: 'נחתם ' + o.signedAt })));
+      } else {
+        blocks.push(makeBlock(o.name, i, signers));
+      }
+    });
+    $('pdfBtn').hidden = !res.owners.some(o => o.signedAt); show($('pdfMsg'), '');
+    const open = blocks.length > 0;
+    $('signBtn').hidden = !open; $('signHint').hidden = !open;
+    show($('signMsg'), '');
+    if (!open) show($('doneMsg'), 'כל הבעלים חתמו על המסמך. תודה!');
+    updateBtn();
+  }
+
+  function makeBlock(name, index, parent) {
+    const n = index + 1;
+    const idIn = el('input', { type: 'text', id: 'sid' + n, inputMode: 'numeric', autocomplete: 'off', placeholder: '000000000' });
+    const agree = el('input', { type: 'checkbox', id: 'agree' + n });
+    const canvas = el('canvas', { id: 'pad' + n });
+    const hint = el('div', { className: 'pad-hint', textContent: 'חתימה באצבע או בעכבר' });
+    const clear = el('button', { type: 'button', className: 'quiet', textContent: 'ניקוי החתימה' });
+    parent.append(el('div', { className: 'signer' },
+      el('h3', { textContent: name }),
+      el('label', { htmlFor: 'sid' + n, textContent: 'תעודת זהות' }), idIn,
+      el('label', { className: 'agree' }, agree, el('span', { textContent: 'קראתי את כתב ההסמכה ואני מאשר/ת וחותם/ת עליו.' })),
+      el('div', { className: 'pad-wrap' }, canvas, hint),
+      el('div', { className: 'row' }, clear)));
+    const pad = makePad(canvas, hint, updateBtn);
+    clear.addEventListener('click', pad.reset);
+    idIn.addEventListener('input', updateBtn); agree.addEventListener('change', updateBtn);
+    return {
+      name, index, pad,
+      typedId: () => idIn.value.trim(),
+      started: () => !!idIn.value.trim() || agree.checked || pad.strokes() > 0,
+      complete: () => !!idIn.value.trim() && agree.checked && pad.strokes() > 0,
+    };
+  }
+
+  function makePad(canvas, hint, onChange) {
+    const ctx = canvas.getContext('2d');
+    let strokes = 0, drawing = false, last = null;
+    function reset() {
+      const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.round(200 * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+      strokes = 0; hint.hidden = false; onChange();
+    }
+    function pos(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    canvas.addEventListener('pointerdown', e => { drawing = true; last = pos(e); canvas.setPointerCapture(e.pointerId); hint.hidden = true; });
+    canvas.addEventListener('pointermove', e => {
+      if (!drawing) return;
+      const p = pos(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p;
+    });
+    ['pointerup', 'pointercancel'].forEach(t => canvas.addEventListener(t, () => { if (drawing) { drawing = false; strokes++; onChange(); } }));
+    reset();
+    return { reset, strokes: () => strokes, dataUrl: () => canvas.toDataURL('image/png') };
+  }
+
+  $('pdfBtn').addEventListener('click', () => {
+    $('pdfBtn').disabled = true; show($('pdfMsg'), '');
+    google.script.run
+      .withSuccessHandler(res => {
+        $('pdfBtn').disabled = false;
+        const bytes = Uint8Array.from(atob(res.data), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const a = el('a', { href: url, download: res.name });
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      })
+      .withFailureHandler(err => { $('pdfBtn').disabled = false; show($('pdfMsg'), (err && err.message) || 'ההורדה נכשלה. נסו שוב.'); })
+      .downloadPdf(lookupId, letterKey);
+  });
+
+  function updateBtn() { $('signBtn').disabled = !blocks.some(b => b.complete()); }
+
+  $('signBtn').addEventListener('click', () => {
+    const partial = blocks.filter(b => b.started() && !b.complete());
+    if (partial.length) {
+      return show($('signMsg'), 'השורה של ' + partial.map(b => b.name).join(', ') +
+        ' לא הושלמה: צריך תעודת זהות, סימון האישור וחתימה. השלימו אותה או נקו אותה.');
+    }
+    const rows = blocks.filter(b => b.complete()).map(b => ({ owner: b.index, typedId: b.typedId(), dataUrl: b.pad.dataUrl() }));
+    $('signBtn').disabled = true; $('signBtn').textContent = 'שולח…'; show($('signMsg'), '');
+    google.script.run
+      .withSuccessHandler(res => {
+        $('signBtn').textContent = 'שליחת החתימות';
+        render(res);
+        const waiting = res.owners.filter(o => !o.signedAt).map(o => o.name);
+        show($('doneMsg'), waiting.length
+          ? 'החתימה נשמרה. תודה! נותר לחתום: ' + waiting.join(', ') + '. אפשר לחתום עכשיו, או בכל זמן אחר עם תעודת הזהות.'
+          : 'כל הבעלים חתמו על המסמך. תודה!');
+        $('doneMsg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      })
+      .withFailureHandler(err => {
+        $('signBtn').textContent = 'שליחת החתימות'; updateBtn();
+        show($('signMsg'), (err && err.message) || 'החתימה לא נשמרה. נסו שוב.');
+      })
+      .sign(lookupId, letterKey, rows, navigator.userAgent);
+  });
+</script>
 </body>
 </html>
